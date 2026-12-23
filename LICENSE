@@ -1,0 +1,67 @@
+AgentBox License
+
+Copyright 2026 The AgentBox Authors. All rights reserved.
+
+1. Definitions
+
+"Software" means AgentBox in binary form, including its configuration files
+and documentation, but without the Third-Party Software. "Third-Party
+Software" means the software of others that is distributed together with
+AgentBox. "We" means the copyright holders of AgentBox.
+
+2. What you may do
+
+We grant you a limited, non-exclusive, non-transferable, revocable license to
+install and run unmodified copies of the Software for your own internal
+evaluation and testing, free of charge. You may make the copies that this
+requires, including backups.
+
+Any other use needs our prior written permission. This includes production
+use, and offering the Software to others as a product or a service.
+
+3. What you may not do
+
+Unless we permit it in writing, or the law gives you the right regardless of
+this license, you may not:
+
+  a. distribute, sell, rent, lend or sublicense the Software;
+  b. modify the Software or create works based on it;
+  c. reverse engineer, decompile or disassemble the Software;
+  d. remove or change copyright, license or other notices.
+
+4. Third-Party Software
+
+Third-Party Software is licensed to you by its owners under its own licenses,
+which are in the "licenses" directory of each release. This license does not
+limit your rights under those licenses. Where they require it, you may modify
+the Third-Party Software and reverse engineer the Software to debug such
+modifications. The Software contains modified code from Kuasar, Copyright The
+Kuasar Authors, which is licensed under the Apache License 2.0.
+
+5. Ownership
+
+The Software is licensed, not sold. We keep all rights that this license does
+not expressly grant. You do not receive a right to the source code of the
+Software.
+
+6. Termination
+
+This license ends automatically if you violate it. You must then stop using
+the Software and delete all copies of it. Sections 3 to 8 continue to apply.
+
+7. No warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE, TITLE AND NON-INFRINGEMENT.
+
+8. Limitation of liability
+
+TO THE EXTENT THE LAW PERMITS, WE ARE NOT LIABLE FOR ANY DAMAGES ARISING FROM
+THE SOFTWARE OR ITS USE, WHETHER DIRECT, INDIRECT, INCIDENTAL, SPECIAL OR
+CONSEQUENTIAL, EVEN IF WE WERE ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+9. Contact
+
+To ask for permission, open an issue at
+https://github.com/nalajala4naresh/agentbox-releases/issues
