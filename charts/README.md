@@ -11,8 +11,7 @@ service. k3s has to be set up with an [external containerd](../docs/install-kube
 ```shell
 kubectl label node <node> agentbox.io/runtime=true
 
-helm repo add agentbox https://raw.githubusercontent.com/nalajala4naresh/agentbox-releases/main/charts
-helm install agentbox agentbox/agentbox -n agentbox --create-namespace
+helm install agentbox oci://ghcr.io/nalajala4naresh/charts/agentbox -n agentbox --create-namespace
 kubectl -n agentbox rollout status daemonset/agentbox-installer
 ```
 
@@ -31,7 +30,7 @@ default and turns AppArmor off for all pods on the node.
 Delete the pods that use AgentBox, then:
 
 ```shell
-helm upgrade agentbox agentbox/agentbox -n agentbox --reuse-values --set uninstall=true
+helm upgrade agentbox oci://ghcr.io/nalajala4naresh/charts/agentbox -n agentbox --reuse-values --set uninstall=true
 kubectl -n agentbox rollout status daemonset/agentbox-installer
 helm uninstall agentbox -n agentbox
 ```
