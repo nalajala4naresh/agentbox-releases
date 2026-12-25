@@ -1,0 +1,106 @@
+name: Helm chart
+
+on:
+  push:
+    paths:
+      - 'charts/**'
+      - '.github/workflows/chart.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Create a cluster
+        run: |
+          sudo chmod 666 /dev/kvm
+          kind create cluster --wait 120s
+          docker exec kind-control-plane containerd --version
+          kubectl label node kind-control-plane agentbox.io/runtime=true
+      - name: Refuse an old containerd
+        run: |
+          helm lint charts/agentbox
+          helm install agentbox charts/agentbox -n agentbox --create-namespace
+          for _ in $(seq 60); do
+            kubectl -n agentbox logs ds/agentbox-installer -c install 2>/dev/null | tee log | grep -q 'containerd 2.4 or newer is needed' && break
+            sleep 2
+          done
+          cat log
+          grep -q 'containerd 2.4 or newer is needed' log
+      - name: Install
+        run: |
+          docker exec kind-control-plane cp /etc/containerd/config.toml /root/config.before
+          helm upgrade agentbox charts/agentbox -n agentbox --set containerd.upgrade=true
+          # The failed pod is waiting to be retried
+          kubectl -n agentbox delete pod --all --wait=false
+          kubectl -n agentbox rollout status ds/agentbox-installer --timeout=240s
+          kubectl -n agentbox logs ds/agentbox-installer -c install
+          docker exec kind-control-plane sh -c 'cat /etc/containerd/config.toml; systemctl is-active agentbox-vmm containerd'
+          # The settings of the node are still there
+          dump() { docker exec kind-control-plane /opt/agentbox/bin/containerd --config "$1" config dump; }
+          dump /root/config.before > before
+          dump /etc/containerd/config.toml > after
+          diff before after | tee changes || true
+          test "$(grep '^<' changes | grep -vE 'imports|disable_apparmor|proxy_plugins')" = ""
+      - name: Run a pod in a microVM
+        run: |
+          kubectl wait --for=create serviceaccount/default --timeout=60s
+          kubectl apply -f - <<'EOF'
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: vm
+          spec:
+            runtimeClassName: agentbox-vmm
+            containers:
+              - name: busybox
+                image: docker.io/library/busybox:1.36.1
+                command: ["sh", "-c", "echo hello from a microVM; sleep 3600"]
+                resources:
+                  limits: { cpu: "1", memory: 256Mi }
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: normal
+          spec:
+            containers:
+              - name: busybox
+                image: docker.io/library/busybox:1.36.1
+                command: ["sleep", "3600"]
+          EOF
+          kubectl wait --for=condition=Ready pod/vm pod/normal --timeout=120s
+          kubectl logs vm | grep 'hello from a microVM'
+          guest=$(kubectl exec vm -- uname -r)
+          echo "guest kernel ${guest}, host kernel $(uname -r)"
+          test "${guest}" != "$(uname -r)"
+          test "$(kubectl exec normal -- uname -r)" = "$(uname -r)"
+      - name: Run the installer again
+        run: |
+          pid() { docker exec kind-control-plane systemctl show -p MainPID containerd agentbox-vmm; }
+          before=$(pid)
+          kubectl -n agentbox rollout restart ds/agentbox-installer
+          kubectl -n agentbox rollout status ds/agentbox-installer --timeout=120s
+          test "$(pid)" = "${before}"
+          kubectl exec vm -- true
+      - name: Uninstall
+        run: |
+          kubectl delete pod vm --timeout=60s
+          helm upgrade agentbox charts/agentbox -n agentbox --reuse-values --set uninstall=true
+          kubectl -n agentbox rollout status ds/agentbox-installer --timeout=120s
+          helm uninstall agentbox -n agentbox --wait
+          docker exec kind-control-plane sh -c 'diff /root/config.before /etc/containerd/config.toml && test ! -e /opt/agentbox && test ! -e /usr/local/bin/agentbox-ctl && systemctl is-active containerd'
+          kubectl exec normal -- true
+          kubectl wait --for=condition=Ready node --all --timeout=60s
+      - name: Logs
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl describe pod vm || true
+          kubectl -n agentbox describe pods
+          kubectl -n agentbox logs ds/agentbox-installer -c install || true
+          docker exec kind-control-plane journalctl -u agentbox-vmm -u containerd --no-pager | tail -n 150

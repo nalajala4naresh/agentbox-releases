@@ -1,0 +1,49 @@
+# The nodes to install AgentBox on. Pods with the RuntimeClass are only scheduled to these
+# nodes. Label a node with: kubectl label node <node> agentbox.io/runtime=true
+nodeSelector:
+  agentbox.io/runtime: "true"
+
+# Tolerations for the installer and for all pods with the RuntimeClass.
+tolerations: []
+
+runtimeClass:
+  # What the VM needs on the host in addition to the containers.
+  overhead:
+    memory: 128Mi
+    cpu: 250m
+
+containerd:
+  # AgentBox needs containerd 2.4 or newer. With true, nodes that have an older version get
+  # the version below in /opt/agentbox/bin, and the containerd service is changed to run it.
+  # Nothing is overwritten. With false, the installer stops on such nodes.
+  upgrade: false
+  # Sets disable_apparmor in containerd. This applies to ALL pods on the node. AgentBox has
+  # only been tested with true.
+  disableAppArmor: true
+
+# Set to true and wait for the DaemonSet to be ready before "helm uninstall", to remove
+# AgentBox from the nodes.
+uninstall: false
+
+# Files to download. Every file is checked against its sha256.
+downloads:
+  agentbox:
+    url: https://github.com/nalajala4naresh/agentbox-releases/releases/download/v0.4.3/agentbox-v0.4.3-linux-amd64.tar.gz
+    sha256: da544767a78eb4b2da58d218eab8b534c9cf23fe968a20b081c0f68e90a87714
+  cloudHypervisor:
+    url: https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static
+    sha256: ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59
+  virtiofsd:
+    url: https://gitlab.com/-/project/21523468/uploads/0298165d4cd2c73ca444a8c0f6a9ecc7/virtiofsd-v1.13.2.zip
+    sha256: ff5304682a27975b5523ac3c9581c131ffab7d44bec6d2a0c001fec02bdb380c
+  # Only used with containerd.upgrade
+  containerd:
+    url: https://github.com/containerd/containerd/releases/download/v2.4.3/containerd-2.4.3-linux-amd64.tar.gz
+    sha256: 6dd3ba14eaf09019fc38e75a37943f1465d042044587919e3423214775c46f3c
+
+image: docker.io/library/alpine:3.22
+imagePullSecrets: []
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi

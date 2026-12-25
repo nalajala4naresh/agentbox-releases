@@ -1,0 +1,15 @@
+{{- if .Values.uninstall }}
+AgentBox is being removed from the nodes. When this finishes, run
+"helm uninstall {{ .Release.Name }} -n {{ .Release.Namespace }}":
+{{- else }}
+AgentBox {{ .Chart.AppVersion }} is being installed on the nodes with these labels:
+{{ toYaml .Values.nodeSelector | indent 2 }}
+
+Run pods in a microVM with "runtimeClassName: agentbox-vmm". Wait for the installation with:
+{{- end }}
+
+  kubectl -n {{ .Release.Namespace }} rollout status daemonset/{{ .Release.Name }}-installer
+
+If a node does not become ready:
+
+  kubectl -n {{ .Release.Namespace }} logs daemonset/{{ .Release.Name }}-installer -c install

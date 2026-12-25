@@ -9,6 +9,8 @@ This repository holds the releases and the installation guides. Get the latest v
 1. [Install AgentBox from a release](docs/install-from-release.md)
 2. [Run it on Kubernetes](docs/install-kubernetes.md)
 
+Or install it on the nodes of a Kubernetes cluster with the [Helm chart](https://github.com/nalajala4naresh/agentbox-releases/blob/main/charts/README.md).
+
 You need an x86_64 Linux host with KVM and Linux 6.8 or newer.
 
 ## Release files

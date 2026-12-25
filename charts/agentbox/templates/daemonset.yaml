@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ .Release.Name }}-installer
+  namespace: {{ .Release.Namespace }}
+  labels: &labels
+    app.kubernetes.io/name: agentbox
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  selector:
+    matchLabels: *labels
+  updateStrategy:
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels: *labels
+      annotations:
+        checksum/installer: {{ .Files.Get "files/install.sh" | sha256sum }}
+    spec:
+      hostPID: true
+      # The node may not have a working pod network yet.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      priorityClassName: system-node-critical
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+        {{- with .Values.nodeSelector }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: install
+          image: {{ .Values.image }}
+          command: ["sh", "/scripts/install.sh"]
+          env:
+            - name: ACTION
+              value: {{ ternary "uninstall" "install" .Values.uninstall }}
+            - name: CONTAINERD_UPGRADE
+              value: {{ .Values.containerd.upgrade | quote }}
+            - name: DISABLE_APPARMOR
+              value: {{ .Values.containerd.disableAppArmor | quote }}
+            {{- range $name, $key := dict "AGENTBOX" "agentbox" "CLH" "cloudHypervisor" "VIRTIOFSD" "virtiofsd" "CONTAINERD" "containerd" }}
+            {{- $file := index $.Values.downloads $key }}
+            - name: {{ $name }}_URL
+              value: {{ $file.url | quote }}
+            - name: {{ $name }}_SHA256
+              value: {{ $file.sha256 | quote }}
+            {{- end }}
+          securityContext:
+            privileged: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: host
+              mountPath: /host
+            - name: scripts
+              mountPath: /scripts
+      # Keeps the pod running, so that the DaemonSet reports the nodes that are done.
+      containers:
+        - name: done
+          image: {{ .Values.image }}
+          command: ["sh", "-c", "trap 'exit 0' TERM; sleep infinity & wait"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: host
+          hostPath:
+            path: /
+        - name: scripts
+          configMap:
+            name: {{ .Release.Name }}-installer

@@ -1,0 +1,21 @@
+apiVersion: v1
+entries:
+  agentbox:
+  - apiVersion: v2
+    appVersion: v0.4.3
+    created: "2026-12-25T10:13:20.300941-06:00"
+    description: Runs Kubernetes pods in their own Cloud Hypervisor microVM with AgentBox
+    digest: 5bfb410ce24d8794b7934db42832081b19479a54ea1d158c311e29f03f984145
+    home: https://github.com/nalajala4naresh/agentbox-releases
+    keywords:
+    - microvm
+    - sandbox
+    - containerd
+    - runtimeclass
+    kubeVersion: '>=1.24.0-0'
+    name: agentbox
+    type: application
+    urls:
+    - https://raw.githubusercontent.com/nalajala4naresh/agentbox-releases/main/charts/agentbox-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-12-25T10:13:20.299128-06:00"
