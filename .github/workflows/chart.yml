@@ -104,3 +104,27 @@ jobs:
           kubectl -n agentbox describe pods
           kubectl -n agentbox logs ds/agentbox-installer -c install || true
           docker exec kind-control-plane journalctl -u agentbox-vmm -u containerd --no-pager | tail -n 150
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}/charts
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publish the chart
+        run: |
+          echo "${{ github.token }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          version=$(helm show chart charts/agentbox | sed -n 's/^version: //p')
+          # A published version never changes
+          if helm show chart "oci://${REGISTRY}/agentbox" --version "${version}" > /dev/null 2>&1; then
+            echo "Version ${version} is already published"
+            exit 0
+          fi
+          helm package charts/agentbox
+          helm push "agentbox-${version}.tgz" "oci://${REGISTRY}"
