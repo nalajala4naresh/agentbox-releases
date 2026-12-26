@@ -6,7 +6,93 @@ the default runtime.
 
 It was tested on a single-node k3s v1.37 cluster with containerd 2.4 and cgroup v2.
 
-## 1. Prepare the nodes
+There are two ways to install it:
+
+- [With Helm](#install-with-helm), for clusters whose nodes run containerd as a service, such
+  as kubeadm. This is the easier way.
+- [By hand](#install-by-hand), one node at a time.
+
+Do not mix them on the same node. The chart stops on nodes where AgentBox was installed by
+hand.
+
+## Install with Helm
+
+The nodes need:
+
+- x86_64, Linux 6.8 or newer, `/dev/kvm`, systemd and cgroup v2
+- `ip` and `tc` (package `iproute2`, on Amazon Linux also `iproute-tc`)
+- containerd 2.4 or newer, running as the systemd service `containerd`
+- access to github.com, gitlab.com and docker.io
+
+Label the nodes that should run AgentBox pods, then install the
+[chart](https://github.com/nalajala4naresh/agentbox-releases/blob/main/charts/README.md):
+
+```shell
+kubectl label node <node> agentbox.io/runtime=true
+
+helm install agentbox oci://ghcr.io/nalajala4naresh/charts/agentbox -n agentbox --create-namespace
+kubectl -n agentbox rollout status daemonset/agentbox-installer
+```
+
+On every labelled node, this installs AgentBox to `/opt/agentbox`, starts `vmm-sandboxer` as a
+service and adds the runtime to containerd. It also creates the RuntimeClass `agentbox-vmm`,
+which only schedules pods to the labelled nodes. containerd is restarted once, and running
+containers keep running.
+
+If a node does not become ready, the log of the installer says why:
+
+```shell
+kubectl -n agentbox logs daemonset/agentbox-installer -c install
+```
+
+Continue with [a test pod](#run-a-test-pod).
+
+### Settings
+
+| Value | Default | Meaning |
+|---|---|---|
+| `containerd.upgrade` | `false` | Install containerd 2.4 on nodes that have an older version. It goes to `/opt/agentbox/bin`, and the `containerd` service is changed to run it. The old one is not overwritten. When `false`, the installer stops on such nodes |
+| `containerd.disableAppArmor` | `true` | Turns AppArmor off in containerd, for **all** pods on the node. AgentBox has only been tested with `true` |
+| `runtimeClass.overhead` | `128Mi`, `250m` | See [why the overhead matters](#why-the-overhead-matters) |
+| `nodeSelector` | `agentbox.io/runtime: "true"` | The nodes to install AgentBox on |
+| `tolerations` | none | For the installer and all AgentBox pods |
+
+### k3s
+
+k3s runs its own containerd, which the chart can not configure. Before you install the chart:
+
+1. Install containerd as a service with
+   [step 6 of the installation guide](install-from-release.md#6-install-containerd-24-and-configure-it-for-agentbox),
+   but put only `version = 3` in `/etc/containerd/config.toml`, and start it with
+   `systemctl enable --now containerd`. The chart adds the AgentBox runtime. The nodes also
+   need `runc`.
+2. Point k3s to it, see [step 2](#2-make-kubelet-use-that-containerd) below.
+
+### Upgrade
+
+Every version of the chart installs one AgentBox release:
+
+```shell
+helm upgrade agentbox oci://ghcr.io/nalajala4naresh/charts/agentbox -n agentbox --reset-then-reuse-values
+```
+
+Running VMs are not stopped. Recreate the pods to move them to the new guest kernel and image.
+Do not use `--reuse-values` for this, it keeps the downloads of the old version.
+
+### Uninstall
+
+Delete the pods that use AgentBox. Then remove it from the nodes before you remove the chart,
+as `helm uninstall` alone leaves AgentBox on the nodes:
+
+```shell
+helm upgrade agentbox oci://ghcr.io/nalajala4naresh/charts/agentbox -n agentbox --reuse-values --set uninstall=true
+kubectl -n agentbox rollout status daemonset/agentbox-installer
+helm uninstall agentbox -n agentbox
+```
+
+## Install by hand
+
+### 1. Prepare the nodes
 
 On every node that should run AgentBox pods, follow
 [Installing AgentBox from a release](install-from-release.md), steps 1 to 8. That installs
@@ -21,7 +107,7 @@ Two things matter in particular for Kubernetes:
 
 Pods that do not use AgentBox, such as CoreDNS, also need `runc` on the node.
 
-## 2. Make kubelet use that containerd
+### 2. Make kubelet use that containerd
 
 **Existing cluster whose nodes already run containerd as a service** (for example kubeadm):
 there is nothing to change in kubelet. Merge the AgentBox runtime into the existing
@@ -79,7 +165,7 @@ k3s kubectl get nodes   # STATUS: Ready
 The commands below use `kubectl`. With k3s, run `k3s kubectl` instead or set
 `KUBECONFIG=/etc/rancher/k3s/k3s.yaml`.
 
-## 3. Create the RuntimeClass
+### 3. Create the RuntimeClass
 
 ```shell
 cat > agentbox-runtimeclass.yaml <<'EOF'
@@ -113,7 +199,7 @@ scheduling:
     agentbox.io/runtime: "true"
 ```
 
-### Why the overhead matters
+## Why the overhead matters
 
 A pod's memory limit on the host covers the memory of the VM **and** the processes that run
 it, Cloud Hypervisor and virtiofsd. The VM gets as much memory as the containers may use, so
@@ -131,12 +217,17 @@ limits of 512Mi and 1 CPU:
 | CPU limit of Cloud Hypervisor and virtiofsd | only the pod's limit | 0.25 |
 | CPU limit on the host | 1 | 1.25 |
 
+A pod without a memory or CPU limit gets no such limit on the host, and the overhead does not
+become one. The size of its VM still bounds what it can use: `memory_in_mb` and `vcpus` in
+`/var/lib/agentbox/config.toml`, by default 1 GiB and 1 vCPU. Set limits for pods that need
+more.
+
 The scheduler and resource quotas count the overhead too. The values above are a starting
 point. Raise `cpu` if workloads with a lot of file access are slow, as virtiofsd serves
 their files, and `memory` if pods are OOM-killed. You can change the RuntimeClass at any
 time, but pods that already exist keep the overhead they were created with.
 
-## 4. Run a test pod
+## Run a test pod
 
 ```shell
 cat > agentbox-test-pod.yaml <<'EOF'
@@ -161,10 +252,10 @@ kubectl wait --for=condition=Ready pod/agentbox-test --timeout=90s
 
 kubectl logs agentbox-test                                 # hello from a microVM
 kubectl exec agentbox-test -- uname -r                     # the guest kernel, not the host's
-kubectl get pod agentbox-test -o jsonpath='{.spec.overhead}{"\n"}'   # the overhead from step 3
+kubectl get pod agentbox-test -o jsonpath='{.spec.overhead}{"\n"}'   # the overhead of the RuntimeClass
 ```
 
-On a node with cgroup v2, check the limit of the whole VM. With the overhead above it is
+On a node with cgroup v2, check the limit of the whole VM. With the default overhead it is
 671088640, which is 640Mi:
 
 ```shell
@@ -182,8 +273,8 @@ kubectl delete pod agentbox-test
 
 | Symptom | Likely cause |
 |---|---|
-| Pod stays in `ContainerCreating`, with `no runtime for "agentbox-vmm" is configured` in `kubectl describe pod` | kubelet uses a containerd without the AgentBox configuration. Check step 2, and restart containerd after changing its configuration |
-| Pod is rejected with `RuntimeClass "agentbox-vmm" not found` | The RuntimeClass from step 3 is missing |
+| Pod stays in `ContainerCreating`, with `no runtime for "agentbox-vmm" is configured` in `kubectl describe pod` | kubelet uses a containerd without the AgentBox configuration. With Helm, check that the node has the label and that the installer pod on it is ready. By hand, check step 2, and restart containerd after changing its configuration |
+| Pod is rejected with `RuntimeClass "agentbox-vmm" not found` | The RuntimeClass is missing. Install the Helm chart, or create it with step 3 |
 | Containers are `OOMKilled`, or the whole pod restarts under memory pressure | Raise the memory limit of the containers, or the memory overhead of the RuntimeClass |
 | Pods start, but have no resource limits on the host | AgentBox is older than v0.3.7 on a cgroup v2 host. Upgrade, then recreate the pods |
 

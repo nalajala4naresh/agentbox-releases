@@ -58,7 +58,7 @@ The tarball holds six files to install, and their licenses in `licenses`:
 |---|---|---|
 | `vmm-sandboxer` | The daemon that creates and manages pod VMs. containerd calls it over the Sandbox API | `/usr/local/bin/vmm-sandboxer` |
 | `containerd-shim-agentbox-vmm-v2` | The shim. containerd starts one per pod to run containers in the VM | `/usr/local/bin/` |
-| `agentbox-ctl` | Diagnostic CLI for sandboxes, templates and the guest debug console | `/usr/local/bin/` |
+| `agentbox-ctl` | Diagnostic CLI for sandboxes and the guest debug console | `/usr/local/bin/` |
 | `vmlinux.bin` | Guest kernel | `/var/lib/agentbox/vmlinux.bin` |
 | `agentbox.img` | Guest root filesystem, with `vmm-task` as its init | `/var/lib/agentbox/agentbox.img` |
 | `config_clh.toml` | vmm-sandboxer configuration | `/var/lib/agentbox/config.toml` |
@@ -312,17 +312,8 @@ journalctl -u containerd -f
 | Symptom | Likely cause |
 |---|---|
 | `runp` fails with `timeout connect client, No such file or directory` | Cloud Hypervisor exited at start. Look for its error chain in `journalctl -u agentbox-vmm`. Common causes: no `/dev/kvm`, host kernel older than 6.8, or a missing `vmlinux.bin`/`agentbox.img` |
-| `runp` takes ~15 s longer than usual, and the log shows `restore failed`, then `cold-starting` | An environment snapshot restore failed and the sandboxer fell back to a fresh boot. To skip restores, set `enable_environment_restore = false` and `enable_warmfork_restore = false` in `/var/lib/agentbox/config.toml`, then `systemctl restart agentbox-vmm` |
 | `crictl start` fails with `containerd.task.vN.Task service does not exist` | The shim and `agentbox.img` come from different releases. Reinstall both from the same tarball |
 | `crictl` or `containerd` "not found" as a non-root user | `/usr/local/bin` lost its read/execute permission for other users. Run `chmod 755 /usr/local/bin` |
-
-## Snapshot restore
-
-The default storage mode, `container_storage_backend = "virtiofs"`, does not
-support snapshot restore. To use it, set `container_storage_backend =
-"virtio-blk"` and turn on the `enable_*_restore` options you need in
-`/var/lib/agentbox/config.toml`, then run `systemctl restart agentbox-vmm`.
-Kubernetes pods do not start in `virtio-blk` mode yet.
 
 ## Upgrading
 
@@ -336,8 +327,10 @@ systemctl restart agentbox-vmm
   binary takes effect for new pods without restarting anything.
 - **Guest kernel and image:** only VMs booted after the upgrade use the new
   ones. Recreate pods to pick them up.
-- **Template pool:** snapshots in `/var/lib/agentbox/pool` were taken with the
-  old kernel and image. Clear the pool after upgrading either of them.
+- **Snapshot restore:** AgentBox no longer restores sandboxes from snapshots. The
+  `[sandbox.snapshot]` and `[template_pool]` sections in
+  `/var/lib/agentbox/config.toml` are ignored, and snapshots left in
+  `/var/lib/agentbox/pool` can be deleted.
 
 ## Uninstalling
 
