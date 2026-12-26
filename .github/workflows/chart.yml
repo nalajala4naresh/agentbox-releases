@@ -31,14 +31,24 @@ jobs:
           done
           cat log
           grep -q 'containerd 2.4 or newer is needed' log
-      - name: Install
+      - name: Install the published version
         run: |
           docker exec kind-control-plane cp /etc/containerd/config.toml /root/config.before
-          helm upgrade agentbox charts/agentbox -n agentbox --set containerd.upgrade=true
+          helm upgrade agentbox oci://ghcr.io/nalajala4naresh/charts/agentbox -n agentbox --set containerd.upgrade=true
           # The failed pod is waiting to be retried
           kubectl -n agentbox delete pod --all --wait=false
           kubectl -n agentbox rollout status ds/agentbox-installer --timeout=240s
+          docker exec kind-control-plane systemctl is-active agentbox-vmm containerd
+      - name: Upgrade
+        run: |
+          helm upgrade agentbox charts/agentbox -n agentbox --set containerd.upgrade=true
+          kubectl -n agentbox rollout status ds/agentbox-installer --timeout=240s
           kubectl -n agentbox logs ds/agentbox-installer -c install
+          # The new files are installed and used
+          url=$(sed -n 's/^    url: \(.*agentbox-releases.*\)/\1/p' charts/agentbox/values.yaml)
+          want=$(curl -fsSL "${url}" | tar -xzO --wildcards '*/vmm-sandboxer' | sha256sum | cut -d' ' -f1)
+          pid=$(docker exec kind-control-plane systemctl show -p MainPID --value agentbox-vmm)
+          docker exec kind-control-plane sha256sum "/proc/${pid}/exe" | grep "${want}"
           docker exec kind-control-plane sh -c 'cat /etc/containerd/config.toml; systemctl is-active agentbox-vmm containerd'
           # The settings of the node are still there
           dump() { docker exec kind-control-plane /opt/agentbox/bin/containerd --config "$1" config dump; }

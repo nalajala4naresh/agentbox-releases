@@ -28,8 +28,8 @@ uninstall: false
 # Files to download. Every file is checked against its sha256.
 downloads:
   agentbox:
-    url: https://github.com/nalajala4naresh/agentbox-releases/releases/download/v0.4.3/agentbox-v0.4.3-linux-amd64.tar.gz
-    sha256: da544767a78eb4b2da58d218eab8b534c9cf23fe968a20b081c0f68e90a87714
+    url: https://github.com/nalajala4naresh/agentbox-releases/releases/download/v0.4.5/agentbox-v0.4.5-linux-amd64.tar.gz
+    sha256: 98f64c6671bc2516fbc81e442be9b8d5077173ec5e02bc00edc54953c6bb1bd2
   cloudHypervisor:
     url: https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static
     sha256: ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59
