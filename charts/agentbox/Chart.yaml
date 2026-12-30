@@ -3,7 +3,7 @@ name: agentbox
 description: Runs Kubernetes pods in their own Cloud Hypervisor microVM with AgentBox
 type: application
 version: 0.1.5
-appVersion: "v0.4.7"
+appVersion: "v0.4.8"
 kubeVersion: ">=1.24.0-0"
 home: https://github.com/nalajala4naresh/agentbox-releases
 sources:
