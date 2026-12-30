@@ -1,0 +1,18 @@
+# GKE only allows the priority class of the installer in namespaces with a quota for it. The
+# quota is not meant to limit anything, and has no effect on other clusters.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ .Release.Name }}-critical-pods
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: agentbox
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  hard:
+    pods: "1G"
+  scopeSelector:
+    matchExpressions:
+      - scopeName: PriorityClass
+        operator: In
+        values: [system-node-critical]
